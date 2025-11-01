@@ -19,11 +19,11 @@ pub struct AuthObject {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct WebhookEvent {
     aspect_type: String,
-    event_time: u32,
-    object_id: String,
+    event_time: i64,
+    object_id: i64,
     object_type: String,
-    owner_id: u32,
-    subscription_id: u32,
+    owner_id: i64,
+    subscription_id: i64,
 }
 
 async fn register_auth(
@@ -68,13 +68,12 @@ async fn rename_new_activity(State(server_state): State<ServerState>) -> String 
     let mut strava_client = server_state.strava_client.lock().await;
     let auth_token = strava_client.get_auth_token().await;
     let activity_id = "16296445176";
-    let activity = strava_client
+    let new_activity_name = strava_client
         .rename_new_activity(&auth_token.access_token, activity_id)
         .await;
 
-    println!("Got Activity: {:?}", activity);
-
-    return serde_json::to_string(&activity).unwrap();
+    println!("Renamed Activity with new name: {:?}", new_activity_name);
+    return new_activity_name;
 }
 
 async fn handle_webhook(
@@ -82,6 +81,7 @@ async fn handle_webhook(
     Json(webhook_event): Json<WebhookEvent>,
 ) {
     if webhook_event.aspect_type == "update" || webhook_event.object_type != "activity" {
+        println!("Got update or non-activity event. Ignoring");
         return;
     }
 
@@ -89,19 +89,34 @@ async fn handle_webhook(
     let auth_token = strava_client.get_auth_token().await;
 
     if webhook_event.aspect_type == "delete" {
+        println!("Got delete event. Resetting activity count");
         strava_client.reset_activity_count();
         return;
     }
 
-    let activity_id = &webhook_event.object_id;
-    let activity = strava_client
+    println!("Got new activity. Renaming");
+    let activity_id = &webhook_event.object_id.to_string();
+    let new_activity_name = strava_client
         .rename_new_activity(&auth_token.access_token, activity_id)
         .await;
 
     println!(
         "Processed and updated new activity name {:?}",
-        activity.name
+        new_activity_name
     );
+}
+
+async fn get_latest_activity(State(server_state): State<ServerState>) -> String {
+    let strava_client = server_state.strava_client.lock().await;
+    let auth_token = strava_client.get_auth_token().await;
+    let activities = strava_client
+        .get_activities_page(&auth_token.access_token, 1, 1)
+        .await;
+
+    let activity = &activities[0];
+    println!("Got Activity: {:?}", activity);
+
+    return serde_json::to_string(&activity).unwrap();
 }
 
 async fn get_activities(State(server_state): State<ServerState>) -> &'static str {
@@ -127,6 +142,7 @@ pub async fn setup_http_server() {
     let routes = Router::new()
         .route("/auth", post(register_auth))
         .route("/activities", get(get_activities))
+        .route("/latest_activity", get(get_latest_activity))
         .route("/activity", get(get_activity))
         .route("/update_activity", post(update_activity))
         .route("/rename_new_activity", post(rename_new_activity))
