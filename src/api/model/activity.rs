@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct MiniAthlete {
     id: u64,
     resource_state: u8,
@@ -32,7 +32,7 @@ pub struct Activity {
     total_elevation_gain: f64,
     #[serde(rename = "type")]
     pub activity_type: ActivityType,
-    id: u64,
+    pub id: u64,
     sport_type: String,
     workout_type: Option<u64>,
     start_date: String,

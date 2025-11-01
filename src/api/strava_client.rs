@@ -1,13 +1,18 @@
 use crate::api::model::activity::Activity;
+use crate::api::model::activity::ActivityType;
+use crate::api::model::activity_count::ActivityCount;
 use crate::api::model::auth_token::AuthTokenResponse;
 use std::collections::HashMap;
-use std::fs;
 
 #[derive(Debug, Clone)]
 pub struct StravaClient {
     client: reqwest::Client,
     refresh_token: String,
     client_token: String,
+    runs: i32,
+    walks: i32,
+    swims: i32,
+    rides: i32,
 }
 
 impl StravaClient {
@@ -17,12 +22,18 @@ impl StravaClient {
     const GET_ACTIVITIES_PATH: &str =
         "https://www.strava.com/api/v3/athlete/activities?per_page=30";
 
+    const ACTIVITY_PATH: &str = "https://www.strava.com/api/v3/activities/";
+
     pub fn new() -> Self {
         let reqwest_client = reqwest::Client::new();
         return StravaClient {
             client: reqwest_client,
             refresh_token: "".to_string(),
             client_token: "".to_string(),
+            runs: -1,
+            walks: -1,
+            swims: -1,
+            rides: -1,
         };
     }
 
@@ -32,6 +43,13 @@ impl StravaClient {
         true
     }
 
+    pub fn reset_activity_count(&mut self) {
+        self.runs = -1;
+        self.walks = -1;
+        self.swims = -1;
+        self.rides = -1;
+    }
+
     pub async fn get_auth_token(&self) -> AuthTokenResponse {
         let mut request = HashMap::new();
         request.insert("client_id", Self::CLIENT_ID);
@@ -39,7 +57,7 @@ impl StravaClient {
         request.insert("grant_type", Self::GRANT_TYPE_REFRESH_TOKEN);
         request.insert("refresh_token", self.refresh_token.as_str());
 
-        println!("Request: {:?}", request);
+        //println!("Request: {:?}", request);
         let res = self
             .client
             .post(Self::GET_AUTH_TOKEN_PATH)
@@ -50,12 +68,12 @@ impl StravaClient {
         match res {
             Ok(response) => {
                 let body = response.text().await.unwrap();
-                println!("response: {:?}", body);
+                //println!("response: {:?}", body);
                 let auth_token_response: AuthTokenResponse = serde_json::from_str(&body).unwrap();
                 return auth_token_response;
             }
             Err(_) => {
-                println!("Failed to get auth token womp womp");
+                //println!("Failed to get auth token womp womp");
                 return AuthTokenResponse {
                     token_type: String::from("Bearer"),
                     access_token: String::from(""),
@@ -63,6 +81,64 @@ impl StravaClient {
                     expires_in: 0,
                     refresh_token: self.refresh_token.to_owned(),
                 };
+            }
+        }
+    }
+
+    pub async fn get_activity(&self, auth_token: &str, activity_id: &str) -> Activity {
+        let params = [("include_all_efforts ", true)];
+        let path = format!("{}/{}", Self::ACTIVITY_PATH, activity_id);
+        let res = self
+            .client
+            .get(path)
+            .query(&params)
+            .header("Authorization", format!("Bearer {}", auth_token))
+            .send()
+            .await;
+
+        match res {
+            Ok(response) => {
+                let body = response.text().await.unwrap();
+                //println!("response: {:?}", body);
+                let activity: Activity = serde_json::from_str(&body).unwrap();
+                return activity;
+            }
+            Err(_) => {
+                //println!("Failed to get activity details");
+                panic!()
+            }
+        }
+    }
+
+    pub async fn update_activity(
+        &self,
+        auth_token: &str,
+        activity: &Activity,
+        new_activity_name: &str,
+    ) -> Activity {
+        let path = format!("{}/{}", Self::ACTIVITY_PATH, activity.id);
+
+        let mut update_body = HashMap::new();
+        update_body.insert("name", new_activity_name);
+
+        let res = self
+            .client
+            .put(path)
+            .json(&update_body)
+            .header("Authorization", format!("Bearer {}", auth_token))
+            .send()
+            .await;
+
+        match res {
+            Ok(response) => {
+                let body = response.text().await.unwrap();
+                //println!("response: {:?}", body);
+                let activity: Activity = serde_json::from_str(&body).unwrap();
+                return activity;
+            }
+            Err(_) => {
+                //println!("Failed to update activity details");
+                panic!()
             }
         }
     }
@@ -85,12 +161,12 @@ impl StravaClient {
         match res {
             Ok(response) => {
                 let body = response.text().await.unwrap();
-                println!("response: {:?}", body);
+                //println!("response: {:?}", body);
                 let activities: Vec<Activity> = serde_json::from_str(&body).unwrap();
                 return activities;
             }
             Err(_) => {
-                println!("Failed to get athlete details");
+                //println!("Failed to get activities details");
                 panic!()
             }
         }
@@ -112,26 +188,41 @@ impl StravaClient {
         return activities;
     }
 
-    // pub async fn update_activity(&self, auth_token: &str, activity: Activity) -> bool {
-    //     let params = [("page", page), ("per_page", per_page)];
-    //     let res = self
-    //         .client
-    //         .get(Self::GET_ACTIVITIES_PATH)
-    //         .query(&params)
-    //         .header("Authorization", format!("Bearer {}", auth_token))
-    //         .send()
-    //         .await;
+    pub async fn rename_new_activity(&mut self, auth_token: &str, activity_id: &str) -> Activity {
+        if self.runs == -1 {
+            let activities = self.get_all_activities(auth_token).await;
+            for activity in activities {
+                match activity.activity_type {
+                    ActivityType::Swim => self.swims += 1,
+                    ActivityType::Run => self.runs += 1,
+                    ActivityType::Walk => self.walks += 1,
+                    ActivityType::Ride => self.rides += 1,
+                }
+            }
+        }
+        let activity = self.get_activity(auth_token, activity_id).await;
+        let new_activity_name = match activity.activity_type {
+            ActivityType::Ride => {
+                self.rides += 1;
+                format!("Ride {}", self.rides)
+            }
+            ActivityType::Swim => {
+                self.swims += 1;
+                format!("Swim {}", self.swims)
+            }
+            ActivityType::Walk => {
+                self.walks += 1;
+                format!("Walk {}", self.walks)
+            }
+            ActivityType::Run => {
+                self.runs += 1;
+                format!("Run {}", self.runs)
+            }
+        };
 
-    //     match res {
-    //         Ok(response) => {
-    //             let body = response.text().await.unwrap();
-    //             let activities: Vec<Activity> = serde_json::from_str(&body).unwrap();
-    //             return activities;
-    //         }
-    //         Err(_) => {
-    //             println!("Failed to get athlete details");
-    //             panic!()
-    //         }
-    //     }
-    // }
+        self.update_activity(auth_token, &activity, new_activity_name.as_str())
+            .await;
+
+        return activity;
+    }
 }

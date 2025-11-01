@@ -1,6 +1,5 @@
 mod api;
 mod server;
-mod service;
 
 #[tokio::main]
 async fn main() {
