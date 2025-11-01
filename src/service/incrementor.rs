@@ -17,33 +17,13 @@ impl ActivityCount {
     }
 }
 
-pub async fn get_activity_count() -> ActivityCount {
-    let http_client = StravaClient::new();
-
-    http_client.print_refresh_token();
-
-    let auth = http_client.get_auth_token().await;
-    println!("Auth token! {}", auth.access_token);
-
-    const PAGE_SIZE: u32 = 30;
-    let mut aggregated_activities: Vec<crate::api::model::activity::Activity> = Vec::new();
-    let mut queried_size = PAGE_SIZE;
-    let mut current_page = 1;
-    while queried_size == PAGE_SIZE {
-        let activities = http_client
-            .get_activities(&auth.access_token, current_page, PAGE_SIZE)
-            .await;
-        queried_size = activities.len() as u32;
-        aggregated_activities.extend(activities);
-        current_page += 1;
-    }
-
+pub fn get_activity_count(activities: Vec<crate::api::model::activity::Activity>) -> ActivityCount {
     let mut swims: Vec<activity::Activity> = Vec::new();
     let mut runs: Vec<activity::Activity> = Vec::new();
     let mut walks: Vec<activity::Activity> = Vec::new();
     let mut rides: Vec<activity::Activity> = Vec::new();
 
-    for activity in aggregated_activities {
+    for activity in activities {
         match activity.activity_type {
             activity::ActivityType::Swim => swims.push(activity),
             activity::ActivityType::Run => runs.push(activity),
