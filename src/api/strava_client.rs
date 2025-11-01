@@ -1,6 +1,5 @@
 use crate::api::model::activity::Activity;
 use crate::api::model::activity::ActivityType;
-use crate::api::model::activity_count::ActivityCount;
 use crate::api::model::auth_token::AuthTokenResponse;
 use std::collections::HashMap;
 

@@ -65,7 +65,7 @@ async fn get_activity(State(server_state): State<ServerState>) -> String {
 }
 
 async fn rename_new_activity(State(server_state): State<ServerState>) -> String {
-    let strava_client = server_state.strava_client.lock().await;
+    let mut strava_client = server_state.strava_client.lock().await;
     let auth_token = strava_client.get_auth_token().await;
     let activity_id = "16296445176";
     let activity = strava_client
@@ -130,7 +130,7 @@ pub async fn setup_http_server() {
         .route("/activity", get(get_activity))
         .route("/update_activity", post(update_activity))
         .route("/rename_new_activity", post(rename_new_activity))
-        .route("/webhook", post(rename_new_activity))
+        .route("/webhook", post(handle_webhook))
         .with_state(server_state);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
