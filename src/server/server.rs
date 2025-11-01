@@ -1,5 +1,6 @@
-use axum::{extract::State, routing::get, routing::post, Json, Router};
+use axum::{extract::Query, extract::State, routing::get, routing::post, Json, Router};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -133,6 +134,21 @@ async fn get_activities(State(server_state): State<ServerState>) -> &'static str
     return "got all activities";
 }
 
+async fn subscribe_to_webhook(
+    State(server_state): State<ServerState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Json<serde_json::Value> {
+    let hub_challenge = params.get("hub.challenge").unwrap();
+    println!(
+        "Received webhook subscription request with hub.challenge {}",
+        hub_challenge
+    );
+
+    Json(serde_json::json!({
+        "hub.challenge": hub_challenge
+    }))
+}
+
 pub async fn setup_http_server() {
     println!("Setting up HTTP server");
 
@@ -147,6 +163,7 @@ pub async fn setup_http_server() {
         .route("/update_activity", post(update_activity))
         .route("/rename_new_activity", post(rename_new_activity))
         .route("/webhook", post(handle_webhook))
+        .route("/webhook", get(subscribe_to_webhook))
         .with_state(server_state);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
