@@ -25,10 +25,17 @@ impl StravaClient {
 
     pub fn new() -> Self {
         let reqwest_client = reqwest::Client::new();
+
+        // Read tokens from environment variables with fallback to empty string
+        let refresh_token = std::env::var("STRAVA_REFRESH_TOKEN")
+            .unwrap_or_else(|_| "".to_string());
+        let client_token = std::env::var("STRAVA_CLIENT_TOKEN")
+            .unwrap_or_else(|_| "".to_string());
+
         return StravaClient {
             client: reqwest_client,
-            refresh_token: "".to_string(),
-            client_token: "".to_string(),
+            refresh_token,
+            client_token,
             runs: -1,
             walks: -1,
             swims: -1,

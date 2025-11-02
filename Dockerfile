@@ -1,5 +1,5 @@
 # Stage 1: Build the Rust application
-FROM rust:latest as builder
+FROM rust:latest AS builder
 
 WORKDIR /app
 
@@ -23,8 +23,13 @@ RUN apt-get update && \
 # Copy the compiled binary from builder stage
 COPY --from=builder /app/target/release/strava_increment /usr/local/bin/strava_increment
 
-# Expose the port the server runs on
-EXPOSE 3000
+# Environment variables (optional, can be set at runtime):
+# - PORT: Port to listen on (default: 8080)
+# - STRAVA_REFRESH_TOKEN: Strava OAuth refresh token (default: "")
+# - STRAVA_CLIENT_TOKEN: Strava OAuth client secret (default: "")
+
+# Expose the default port (can be overridden with PORT env var)
+EXPOSE 8080
 
 # Run the application
 CMD ["strava_increment"]

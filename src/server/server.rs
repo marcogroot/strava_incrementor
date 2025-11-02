@@ -173,6 +173,11 @@ pub async fn setup_http_server() {
         .route("/webhook", get(subscribe_to_webhook))
         .with_state(server_state);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    // Read port from environment variable (Cloud Run sets PORT=8080)
+    let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
+    let addr = format!("0.0.0.0:{}", port);
+
+    println!("Starting server on {}", addr);
+    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, routes).await.unwrap();
 }
