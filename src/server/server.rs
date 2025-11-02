@@ -135,7 +135,7 @@ async fn get_activities(State(server_state): State<ServerState>) -> &'static str
 }
 
 async fn subscribe_to_webhook(
-    State(server_state): State<ServerState>,
+    State(_server_state): State<ServerState>,
     Query(params): Query<HashMap<String, String>>,
 ) -> Json<serde_json::Value> {
     let hub_challenge = params.get("hub.challenge").unwrap();
