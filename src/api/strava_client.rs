@@ -184,10 +184,11 @@ impl StravaClient {
         println!("Getting all activities");
         let mut page = 1;
         let mut page_size = 30;
+        const MAX_PAGES: u32 = 100; // Safety limit: max 3000 activities
 
         let mut activities = Vec::new();
 
-        while page_size >= 30 {
+        while page_size >= 30 && page <= MAX_PAGES {
             let activities_page = self.get_activities_page(auth_token, page, page_size).await;
             page_size = activities_page.len() as u32;
             activities.extend(activities_page);

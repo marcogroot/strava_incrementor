@@ -80,31 +80,38 @@ async fn rename_new_activity(State(server_state): State<ServerState>) -> String 
 async fn handle_webhook(
     State(server_state): State<ServerState>,
     Json(webhook_event): Json<WebhookEvent>,
-) {
+) -> &'static str {
     if webhook_event.aspect_type == "update" || webhook_event.object_type != "activity" {
         println!("Got update or non-activity event. Ignoring");
-        return;
+        return "ignored";
     }
-
-    let mut strava_client = server_state.strava_client.lock().await;
-    let auth_token = strava_client.get_auth_token().await;
 
     if webhook_event.aspect_type == "delete" {
         println!("Got delete event. Resetting activity count");
+        let mut strava_client = server_state.strava_client.lock().await;
         strava_client.reset_activity_count();
-        return;
+        return "reset";
     }
 
-    println!("Got new activity. Renaming");
-    let activity_id = &webhook_event.object_id.to_string();
-    let new_activity_name = strava_client
-        .rename_new_activity(&auth_token.access_token, activity_id)
-        .await;
+    println!("Got new activity. Spawning rename task");
+    let activity_id = webhook_event.object_id.to_string();
 
-    println!(
-        "Processed and updated new activity name {:?}",
-        new_activity_name
-    );
+    // Spawn background task to avoid blocking webhook response
+    tokio::spawn(async move {
+        let mut strava_client = server_state.strava_client.lock().await;
+        let auth_token = strava_client.get_auth_token().await;
+
+        let new_activity_name = strava_client
+            .rename_new_activity(&auth_token.access_token, &activity_id)
+            .await;
+
+        println!(
+            "Processed and updated new activity name {:?}",
+            new_activity_name
+        );
+    });
+
+    return "processing";
 }
 
 async fn get_latest_activity(State(server_state): State<ServerState>) -> String {
